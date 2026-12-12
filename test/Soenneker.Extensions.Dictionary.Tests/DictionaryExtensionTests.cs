@@ -47,17 +47,21 @@ public class DictionaryExtensionTests : UnitTest
         var dictionary = new Dictionary<string, object>
         {
             {nameof(ToObjectTarget.Name), "Jane"},
-            {nameof(ToObjectTarget.Age), "42"}
+            {nameof(ToObjectTarget.Age), "42"},
+            {nameof(ToObjectTarget.Score), "37"}
         };
 
         ToObjectTarget result = dictionary.ToObject<ToObjectTarget>();
 
         result.Name.Should().Be("Jane");
         result.Age.Should().Be(42);
+        result.Score.Should().Be(37);
     }
 
     private sealed class ToObjectTarget
     {
+        public int? Score { get; set; }
+
         public string? Name { get; set; }
 
         public int Age { get; set; }

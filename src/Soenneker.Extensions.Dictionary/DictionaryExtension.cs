@@ -176,7 +176,7 @@ public static class DictionaryExtension
     {
         try
         {
-            convertedValue = Convert.ChangeType(value, targetType);
+            convertedValue = Convert.ChangeType(value, Nullable.GetUnderlyingType(targetType) ?? targetType);
             return true;
         }
         catch (InvalidCastException)
