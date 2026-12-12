@@ -23,31 +23,7 @@ public static class DictionaryExtension
     [Pure]
     public static List<TValue> ToFlattenedValuesList<TKey, TValue>(this IDictionary<TKey, IList<TValue>> dictionary) where TKey : notnull
     {
-        // Pre-calculate the total capacity for the resulting list
-        var totalCapacity = 0;
-        foreach (KeyValuePair<TKey, IList<TValue>> kvp in dictionary)
-        {
-            if (kvp.Value is not null)
-                totalCapacity += kvp.Value.Count;
-        }
-
-        // Create the result list with the pre-calculated capacity
-        var result = new List<TValue>(totalCapacity);
-
-        // Populate the result list with values from the dictionary
-        foreach (KeyValuePair<TKey, IList<TValue>> kvp in dictionary)
-        {
-            if (kvp.Value is not null)
-            {
-                // Add items manually to avoid calling AddRange (avoids potential overhead in large datasets)
-                for (var i = 0; i < kvp.Value.Count; i++)
-                {
-                    result.Add(kvp.Value[i]);
-                }
-            }
-        }
-
-        return result;
+        return Flatten<TKey, TValue, IList<TValue>>(dictionary);
     }
 
     /// <summary>
@@ -57,28 +33,39 @@ public static class DictionaryExtension
     [Pure]
     public static List<TValue> ToFlattenedValuesList<TKey, TValue>(this IDictionary<TKey, List<TValue>> dictionary) where TKey : notnull
     {
-        // Pre-calculate total capacity for the resulting list
-        var totalCapacity = 0;
-        foreach (KeyValuePair<TKey, List<TValue>> kvp in dictionary)
-        {
-            if (kvp.Value is not null)
-                totalCapacity += kvp.Value.Count;
-        }
+        return Flatten<TKey, TValue, List<TValue>>(dictionary);
+    }
 
-        // Create the result list with the pre-calculated capacity
-        var result = new List<TValue>(totalCapacity);
-
-        // Populate the result list with values from the dictionary
-        foreach (KeyValuePair<TKey, List<TValue>> kvp in dictionary)
+    private static List<TValue> Flatten<TKey, TValue, TList>(IDictionary<TKey, TList> dictionary)
+        where TKey : notnull where TList : class, IList<TValue>
+    {
+        int capacity = 0;
+        if (dictionary is Dictionary<TKey, TList> entries)
         {
-            if (kvp.Value is not null)
+            foreach (var pair in entries)
+                capacity += pair.Value?.Count ?? 0;
+
+            var result = new List<TValue>(capacity);
+            foreach (var pair in entries)
             {
-                // Use AddRange to minimize per-item calls
-                result.AddRange(kvp.Value);
+                if (pair.Value is { } values)
+                    result.AddRange(values);
             }
+
+            return result;
         }
 
-        return result;
+        foreach (var pair in dictionary)
+            capacity += pair.Value?.Count ?? 0;
+
+        var fallback = new List<TValue>(capacity);
+        foreach (var pair in dictionary)
+        {
+            if (pair.Value is { } values)
+                fallback.AddRange(values);
+        }
+
+        return fallback;
     }
 
 
