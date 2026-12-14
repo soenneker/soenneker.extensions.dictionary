@@ -4,6 +4,7 @@ using System.Diagnostics.Contracts;
 using System.Linq.Expressions;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Soenneker.Extensions.Dictionary;
 
@@ -12,6 +13,7 @@ namespace Soenneker.Extensions.Dictionary;
 /// </summary>
 public static class DictionaryExtension
 {
+    private static readonly ConditionalWeakTable<LambdaExpression, Delegate> _selectors = new();
 
     /// <summary>
     /// Flattens the values of a dictionary, where each key maps to a list of values, into a single list.
@@ -78,7 +80,8 @@ public static class DictionaryExtension
     public static void AddRange<TKey, TValue>(this IDictionary<TKey, TValue> source, IEnumerable<TValue> toAdd, Expression<Func<TValue, TKey>> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        source.AddRangeCompiled(toAdd, selector.Compile());
+        var compiled = (Func<TValue, TKey>)_selectors.GetValue(selector, static expression => expression.Compile());
+        source.AddRangeCompiled(toAdd, compiled);
     }
 
     /// <summary>
@@ -89,6 +92,20 @@ public static class DictionaryExtension
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(toAdd);
         ArgumentNullException.ThrowIfNull(keySelector);
+
+        if (toAdd is TValue[] array)
+        {
+            foreach (TValue item in array)
+                source[keySelector(item)] = item;
+            return;
+        }
+
+        if (toAdd is List<TValue> list)
+        {
+            foreach (TValue item in list)
+                source[keySelector(item)] = item;
+            return;
+        }
 
         foreach (TValue item in toAdd)
         {
