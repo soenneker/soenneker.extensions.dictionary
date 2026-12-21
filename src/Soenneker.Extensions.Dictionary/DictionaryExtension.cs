@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq.Expressions;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Soenneker.Extensions.Dictionary;
@@ -93,34 +92,46 @@ public static class DictionaryExtension
         ArgumentNullException.ThrowIfNull(toAdd);
         ArgumentNullException.ThrowIfNull(keySelector);
 
+        var entries = AsDictionary(source);
+        void Add(TValue item)
+        {
+            TKey key = keySelector(item);
+            if (entries is not null)
+                entries[key] = item;
+            else
+                source[key] = item;
+        }
+
         if (toAdd is TValue[] array)
         {
             foreach (TValue item in array)
-                source[keySelector(item)] = item;
+                Add(item);
             return;
         }
 
         if (toAdd is List<TValue> list)
         {
             foreach (TValue item in list)
-                source[keySelector(item)] = item;
+                Add(item);
             return;
         }
 
         foreach (TValue item in toAdd)
-        {
-            // Compute the key and add/update the dictionary
-            TKey key = keySelector(item);
-            source[key] = item;
-        }
+            Add(item);
     }
-
 
     /// <summary>
     /// Loops over the target and adds each of the items into the source. Useful for readonly scenarios.
     /// </summary>
     public static void AddDictionary<TKey, TValue>(this IDictionary<TKey, TValue> source, IDictionary<TKey, TValue> dictionary)
     {
+        if (AsDictionary(dictionary) is { } entries)
+        {
+            foreach (var pair in entries)
+                source[pair.Key] = pair.Value;
+            return;
+        }
+
         foreach (KeyValuePair<TKey, TValue> kvp in dictionary)
         {
             source[kvp.Key] = kvp.Value; // Adds or updates the key-value pair
@@ -137,7 +148,7 @@ public static class DictionaryExtension
         // Create an instance of the target type
         var someObject = new T();
 
-        Dictionary<string, PropertyInfo> properties = DictionaryPropertyMap<T>.Value;
+        var properties = DictionaryPropertyMap<T>.Value;
 
         if (source is Dictionary<string, object> entries)
         {
@@ -152,20 +163,20 @@ public static class DictionaryExtension
 
         void SetProperty(KeyValuePair<string, object> item)
         {
-            if (!properties.TryGetValue(item.Key, out PropertyInfo? property))
+            if (!properties.TryGetValue(item.Key, out var property))
                 return;
 
-            Type propertyType = property.PropertyType;
+            Type propertyType = property.Type;
             object? value = item.Value;
             if (value is null)
             {
                 if (!propertyType.IsValueType || Nullable.GetUnderlyingType(propertyType) is not null)
-                    property.SetValue(someObject, null, BindingFlags.DoNotWrapExceptions, null, null, null);
+                    property.Setter.Invoke(someObject, (object?)null);
             }
             else if (propertyType.IsInstanceOfType(value))
-                property.SetValue(someObject, value, BindingFlags.DoNotWrapExceptions, null, null, null);
+                property.Setter.Invoke(someObject, value);
             else if (TryConvertValue(value, propertyType, out object? convertedValue))
-                property.SetValue(someObject, convertedValue, BindingFlags.DoNotWrapExceptions, null, null, null);
+                property.Setter.Invoke(someObject, convertedValue);
         }
 
         return someObject;
@@ -200,14 +211,28 @@ public static class DictionaryExtension
     /// <summary>
     /// Attempts to convert a value to the target type.
     /// </summary>
+    private static bool TryParse<T>(string text, out object? value) where T : struct, IParsable<T>
+    {
+        bool parsed = T.TryParse(text, null, out T result);
+        value = parsed ? result : null;
+        return parsed;
+    }
+
     private static bool TryConvertValue(object value, Type targetType, out object? convertedValue)
     {
         Type type = Nullable.GetUnderlyingType(targetType) ?? targetType;
-        if (type == typeof(int) && value is string text)
+        if (value is string text)
         {
-            bool parsed = int.TryParse(text, out int number);
-            convertedValue = parsed ? number : null;
-            return parsed;
+            if (type == typeof(int))
+                return TryParse<int>(text, out convertedValue);
+            if (type == typeof(long))
+                return TryParse<long>(text, out convertedValue);
+            if (type == typeof(bool))
+                return TryParse<bool>(text, out convertedValue);
+            if (type == typeof(decimal))
+                return TryParse<decimal>(text, out convertedValue);
+            if (type == typeof(double))
+                return TryParse<double>(text, out convertedValue);
         }
 
         try
@@ -239,19 +264,36 @@ public static class DictionaryExtension
     [Pure]
     public static bool TryGetKeyFromValue<TKey, TValue>(this IDictionary<TKey, TValue> dictionary, TValue value, out TKey? result) where TValue : class
     {
-        // Iterate through the dictionary
-        foreach (KeyValuePair<TKey, TValue> kvp in dictionary)
+        if (AsDictionary(dictionary) is { } entries)
         {
-            // Check for matching value using reference equality first, then value equality
-            if (ReferenceEquals(kvp.Value, value) || (kvp.Value?.Equals(value) ?? false))
+            foreach (var pair in entries)
             {
-                result = kvp.Key;
-                return true;
+                if (ReferenceEquals(pair.Value, value) || (pair.Value?.Equals(value) ?? false))
+                {
+                    result = pair.Key;
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            foreach (var pair in dictionary)
+            {
+                if (ReferenceEquals(pair.Value, value) || (pair.Value?.Equals(value) ?? false))
+                {
+                    result = pair.Key;
+                    return true;
+                }
             }
         }
 
-        // If no match is found, set result to default
         result = default;
         return false;
     }
+
+    // Keep the public IDictionary APIs unconstrained and honor custom interface enumerators on subclasses.
+#pragma warning disable CS8714
+    private static Dictionary<TKey, TValue>? AsDictionary<TKey, TValue>(IDictionary<TKey, TValue> source) =>
+        source is Dictionary<TKey, TValue> entries && entries.GetType() == typeof(Dictionary<TKey, TValue>) ? entries : null;
+#pragma warning restore CS8714
 }

@@ -8,6 +8,38 @@ namespace Soenneker.Extensions.Dictionary.Tests;
 public class DictionaryExtensionTests : UnitTest
 {
     [Test]
+    public void Conversion_failures_preserve_initialized_properties()
+    {
+        var values = new Dictionary<string, object> { ["Total"] = "oops", ["Enabled"] = "unknown", ["Count"] = "9223372036854775808" };
+        var result = values.ToObject<ConversionTarget>();
+        result.Total.Should().Be(1m);
+        result.Enabled.Should().BeTrue();
+        result.Count.Should().Be(5);
+    }
+
+    [Test]
+    public void Cached_setters_support_null_and_propagate_the_original_exception()
+    {
+        var values = new Dictionary<string, object> { ["Count"] = null! };
+        values.ToObject<ConversionTarget>().Count.Should().BeNull();
+
+        values.Add("Rejected", 1);
+        System.Action apply = () => values.ToObject<ConversionTarget>();
+        apply.Should().ThrowExactly<System.InvalidOperationException>();
+    }
+
+    [Test]
+    public void Dictionary_copy_and_lookup_preserve_overwrite_and_first_match_behavior()
+    {
+        var source = new Dictionary<int, string> { [1] = "new", [2] = "new" };
+        var destination = new Dictionary<int, string> { [1] = "old" };
+        destination.AddDictionary(source);
+        destination.TryGetKeyFromValue("new", out int key).Should().BeTrue();
+        key.Should().Be(1);
+        destination[2].Should().Be("new");
+    }
+
+    [Test]
     public void Invalid_integer_strings_leave_the_property_unchanged()
     {
         var values = new Dictionary<string, object> { ["Age"] = "invalid", ["Score"] = "2147483648" };
