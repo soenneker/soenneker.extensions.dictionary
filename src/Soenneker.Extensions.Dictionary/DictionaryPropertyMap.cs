@@ -12,8 +12,9 @@ internal static class DictionaryPropertyMap<[DynamicallyAccessedMembers(Dynamica
 
     private static Dictionary<string, PropertyInfo> Create()
     {
-        var result = new Dictionary<string, PropertyInfo>(StringComparer.OrdinalIgnoreCase);
-        foreach (PropertyInfo property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        PropertyInfo[] properties = typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        var result = new Dictionary<string, PropertyInfo>(properties.Length, StringComparer.OrdinalIgnoreCase);
+        foreach (PropertyInfo property in properties)
         {
             MethodInfo? setter = property.SetMethod;
             if (setter is null || !setter.IsPublic || property.GetIndexParameters().Length != 0 ||

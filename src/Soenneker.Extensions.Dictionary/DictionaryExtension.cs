@@ -139,11 +139,21 @@ public static class DictionaryExtension
 
         Dictionary<string, PropertyInfo> properties = DictionaryPropertyMap<T>.Value;
 
-        // Iterate through the dictionary
-        foreach (KeyValuePair<string, object> item in source)
+        if (source is Dictionary<string, object> entries)
+        {
+            foreach (var item in entries)
+                SetProperty(item);
+        }
+        else
+        {
+            foreach (var item in source)
+                SetProperty(item);
+        }
+
+        void SetProperty(KeyValuePair<string, object> item)
         {
             if (!properties.TryGetValue(item.Key, out PropertyInfo? property))
-                continue;
+                return;
 
             Type propertyType = property.PropertyType;
             object? value = item.Value;
@@ -167,9 +177,23 @@ public static class DictionaryExtension
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(setters);
         var result = new T();
-        foreach (KeyValuePair<string, object> entry in source)
+        if (source is Dictionary<string, object> entries)
+        {
+            foreach (var entry in entries)
+                Apply(entry);
+        }
+        else
+        {
+            foreach (var entry in source)
+                Apply(entry);
+        }
+
+        void Apply(KeyValuePair<string, object> entry)
+        {
             if (setters.TryGetValue(entry.Key, out Action<T, object?>? setter))
                 setter(result, entry.Value);
+        }
+
         return result;
     }
 
@@ -178,9 +202,17 @@ public static class DictionaryExtension
     /// </summary>
     private static bool TryConvertValue(object value, Type targetType, out object? convertedValue)
     {
+        Type type = Nullable.GetUnderlyingType(targetType) ?? targetType;
+        if (type == typeof(int) && value is string text)
+        {
+            bool parsed = int.TryParse(text, out int number);
+            convertedValue = parsed ? number : null;
+            return parsed;
+        }
+
         try
         {
-            convertedValue = Convert.ChangeType(value, Nullable.GetUnderlyingType(targetType) ?? targetType);
+            convertedValue = Convert.ChangeType(value, type);
             return true;
         }
         catch (InvalidCastException)
