@@ -233,6 +233,31 @@ public static class DictionaryExtension
                 return TryParse<decimal>(text, out convertedValue);
             if (type == typeof(double))
                 return TryParse<double>(text, out convertedValue);
+            if (type == typeof(float))
+                return TryParse<float>(text, out convertedValue);
+            if (type == typeof(byte))
+                return TryParse<byte>(text, out convertedValue);
+            if (type == typeof(sbyte))
+                return TryParse<sbyte>(text, out convertedValue);
+            if (type == typeof(short))
+                return TryParse<short>(text, out convertedValue);
+            if (type == typeof(ushort))
+                return TryParse<ushort>(text, out convertedValue);
+            if (type == typeof(uint))
+                return TryParse<uint>(text, out convertedValue);
+            if (type == typeof(ulong))
+                return TryParse<ulong>(text, out convertedValue);
+            if (type == typeof(char))
+                return TryParse<char>(text, out convertedValue);
+            if (type == typeof(DateTime))
+                return TryParse<DateTime>(text, out convertedValue);
+
+            // ChangeType cannot convert a string to these types. Leave the property unchanged.
+            if (type == typeof(Guid) || type == typeof(TimeSpan) || type == typeof(DateOnly) || type == typeof(TimeOnly) || type.IsEnum)
+            {
+                convertedValue = null;
+                return false;
+            }
         }
 
         try

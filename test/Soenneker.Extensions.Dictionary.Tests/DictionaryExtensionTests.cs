@@ -8,6 +8,23 @@ namespace Soenneker.Extensions.Dictionary.Tests;
 public class DictionaryExtensionTests : UnitTest
 {
     [Test]
+    public void Scalar_conversion_accepts_valid_text_and_preserves_defaults_on_failure()
+    {
+        var values = new Dictionary<string, object> { ["Code"] = "256", ["Letter"] = "ab", ["Day"] = "1", ["Date"] = "invalid" };
+        ConversionTarget target = values.ToObject<ConversionTarget>();
+        target.Code.Should().Be(42);
+        target.Letter.Should().Be('x');
+        target.Day.Should().Be(System.DayOfWeek.Friday);
+        target.Date.Should().Be(System.DateTime.UnixEpoch);
+
+        values["Code"] = "255";
+        values["Letter"] = "z";
+        target = values.ToObject<ConversionTarget>();
+        target.Code.Should().Be(255);
+        target.Letter.Should().Be('z');
+    }
+
+    [Test]
     public void Conversion_failures_preserve_initialized_properties()
     {
         var values = new Dictionary<string, object> { ["Total"] = "oops", ["Enabled"] = "unknown", ["Count"] = "9223372036854775808" };
